@@ -1,0 +1,27 @@
+services:
+  database:
+    image: postgres:16
+    container_name: kit-cage-db
+
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: kitcage
+      POSTGRES_USER: kitcage_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      TZ: Europe/Istanbul
+
+    ports:
+      - "127.0.0.1:5433:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kitcage_user -d kitcage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
