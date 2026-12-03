@@ -1,146 +1,115 @@
 import { useEffect, useState } from "react";
 import {
-  Package,
-  Database,
-  Server,
-  Monitor,
-  CheckCircle,
-  XCircle,
-  RefreshCw,
-} from "lucide-react";
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+} from "react-router-dom";
+import axios from "axios";
+
+import Login from "./pages/auth/Login";
+import Dashboard from "./pages/Dashboard";
 
 import { api } from "./services/api";
+import type { User } from "./types/auth";
 
 function App() {
-  const [backend, setBackend] = useState("checking");
-  const [database, setDatabase] = useState("checking");
-
-  async function checkHealth() {
-    setBackend("checking");
-    setDatabase("checking");
-
-    try {
-      const response = await api.get("/health");
-
-      setBackend(response.data.backend);
-      setDatabase(response.data.database);
-    } catch (error: unknown) {
-      if (
-        typeof error === "object" &&
-        error !== null &&
-        "response" in error
-      ) {
-        setBackend("connected");
-        setDatabase("disconnected");
-      } else {
-        setBackend("disconnected");
-        setDatabase("unknown");
-      }
-    }
-  }
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [connectionError, setConnectionError] = useState(false);
 
   useEffect(() => {
-    void checkHealth();
+    let active = true;
+
+    api.get<{ user: User }>("/auth/me")
+      .then((response) => {
+        if (active) setUser(response.data.user);
+      })
+      .catch((error) => {
+        if (!active) return;
+
+        if (
+          axios.isAxiosError(error) &&
+          error.response?.status === 401
+        ) {
+          setUser(null);
+        } else {
+          setConnectionError(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const services = [
-    {
-      name: "Frontend",
-      status: "connected",
-      icon: Monitor,
-    },
-    {
-      name: "Backend",
-      status: backend,
-      icon: Server,
-    },
-    {
-      name: "Database",
-      status: database,
-      icon: Database,
-    },
-  ];
+  if (loading) {
+    return (
+      <main className="min-h-screen flex items-center justify-center">
+        Checking session...
+      </main>
+    );
+  }
+
+  if (connectionError) {
+    return (
+      <main className="min-h-screen flex flex-col gap-4 items-center justify-center">
+        <p>Unable to connect to the server.</p>
+
+        <button
+          onClick={() => window.location.reload()}
+          className="bg-slate-900 text-white px-5 py-2 rounded-lg"
+        >
+          Retry
+        </button>
+      </main>
+    );
+  }
 
   return (
-    <main className="min-h-screen flex items-center justify-center p-6">
-      <div className="w-full max-w-2xl bg-white rounded-2xl shadow-lg p-8">
+    <BrowserRouter>
 
-        <div className="flex items-center gap-4 mb-8">
-          <div className="bg-slate-900 text-white p-4 rounded-xl">
-            <Package size={32} />
-          </div>
+      <Routes>
 
-          <div>
-            <h1 className="text-3xl font-bold">
-              THE KIT CAGE
-            </h1>
+        <Route
+          path="/login"
+          element={
+            user
+              ? <Navigate to="/dashboard" replace />
+              : <Login onLogin={setUser} />
+          }
+        />
 
-            <p className="text-slate-500">
-              Equipment Loan and Reservation System
-            </p>
-          </div>
-        </div>
+        <Route
+          path="/dashboard"
+          element={
+            user
+              ? (
+                <Dashboard
+                  user={user}
+                  onLogout={() => setUser(null)}
+                />
+              )
+              : <Navigate to="/login" replace />
+          }
+        />
 
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-xl font-semibold">
-            System Status
-          </h2>
+        <Route
+          path="*"
+          element={
+            <Navigate
+              to={user ? "/dashboard" : "/login"}
+              replace
+            />
+          }
+        />
 
-          <button
-            onClick={() => void checkHealth()}
-            className="flex items-center gap-2 bg-slate-900 text-white px-4 py-2 rounded-lg cursor-pointer"
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-        </div>
+      </Routes>
 
-        <div className="space-y-3">
-          {services.map((service) => {
-            const Icon = service.icon;
-            const connected =
-              service.status === "connected";
-
-            return (
-              <div
-                key={service.name}
-                className="flex items-center justify-between border border-slate-200 rounded-xl p-4"
-              >
-                <div className="flex items-center gap-3">
-                  <Icon size={22} />
-                  <span>{service.name}</span>
-                </div>
-
-                <div
-                  className={`flex items-center gap-2 ${
-                    connected
-                      ? "text-green-600"
-                      : service.status === "checking"
-                        ? "text-slate-500"
-                        : "text-red-600"
-                  }`}
-                >
-                  {connected ? (
-                    <CheckCircle size={20} />
-                  ) : service.status === "checking" ? (
-                    <span>...</span>
-                  ) : (
-                    <XCircle size={20} />
-                  )}
-
-                  {service.status}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <p className="text-sm text-slate-400 mt-8">
-          Advanced Web Programming — Project 13
-        </p>
-
-      </div>
-    </main>
+    </BrowserRouter>
   );
 }
 
