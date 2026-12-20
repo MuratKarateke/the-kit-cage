@@ -1,6 +1,8 @@
 import express from "express";
 import type { ErrorRequestHandler } from "express";
 import helmet from "helmet";
+import path from "node:path";
+import fs from "node:fs";
 
 import { testDatabaseConnection } from "./config/database";
 import { sessionMiddleware } from "./config/session";
@@ -35,6 +37,12 @@ app.get("/api", (_req, res) => {
     version: "1.0.0",
     status: "running",
   });
+});
+
+// Readiness is established by migrations before listen. This cheap endpoint
+// avoids waking the free database on every provider health probe.
+app.get("/api/live", (_req, res) => {
+  res.json({ status: "ok" });
 });
 
 app.get("/api/health", async (_req, res) => {
@@ -76,6 +84,21 @@ app.use("/api/items", itemsRoutes);
 app.use("/api/categories", categoriesRoutes);
 app.use("/api/locations", locationsRoutes);
 app.use("/api/reservations", reservationsRoutes);
+
+// Hosted mode: same-origin React assets and SPA navigation, preserving API JSON 404s.
+if (process.env.CLOUD_STATIC_DIR) {
+  const staticDir = path.resolve(process.env.CLOUD_STATIC_DIR);
+  const indexFile = path.join(staticDir, "index.html");
+  if (!fs.existsSync(indexFile)) throw new Error("Cloud frontend build is missing.");
+
+  app.use("/api", (_req, res) => { res.status(404).json({ error: "NOT_FOUND" }); });
+  app.use(express.static(staticDir, { index: false, dotfiles: "deny" }));
+  app.get("/{*path}", (req, res, next) => {
+    if (path.extname(req.path) || !req.accepts("html")) return next();
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(indexFile);
+  });
+}
 
 app.use((_req, res) => {
   res.status(404).json({

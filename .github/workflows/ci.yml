@@ -24,6 +24,7 @@ jobs:
           npm run build --prefix backend
           npm run build --prefix frontend
           npm run lint --prefix frontend
+          node backend/tests/cloud_config_smoke.cjs
       - name: Start disposable PostgreSQL
         run: |
           cp .env.example .env
@@ -70,6 +71,7 @@ jobs:
         run: |
           docker compose -f compose.production.yml config --quiet
           docker compose -f compose.production.yml build
+          docker build -f deployment/Dockerfile.render -t kitcage-render:ci .
       - name: Diagnostics
         if: failure()
         run: |

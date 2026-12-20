@@ -1,12 +1,13 @@
 /* Run from backend/; migrations are append-only. */
 require("dotenv").config({quiet:true});
 const {Client}=require("pg");
+const {databaseOptions}=require("./db-config.cjs");
 const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const dir=path.resolve(process.env.MIGRATIONS_DIR||"../database/migrations");
 const files=fs.readdirSync(dir).filter(n=>/^\d+_.+\.sql$/.test(n)).sort();
-const c=new Client({host:process.env.DB_HOST,port:Number(process.env.DB_PORT||5433),database:process.env.DB_NAME,user:process.env.DB_USER,password:process.env.DB_PASSWORD});
+const c=new Client(databaseOptions());
 async function main(){
  await c.connect();
  try{

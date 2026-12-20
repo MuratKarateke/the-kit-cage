@@ -87,3 +87,7 @@ The workflow and performance tests retain test loan history by design. Do not ru
 ## Production
 
 Production Compose includes a private PostgreSQL service, migration job, Express container, and TLS-terminating Nginx serving the built React application. The deployment requires a real Linux server, domain, certificate and distinct secrets. See [deployment instructions](docs/DEPLOYMENT.md). No real public deployment is claimed until those steps have been executed and verified.
+
+## Free managed cloud deployment
+
+For a course demo without an Azure/Oracle VM, see [Render + Neon setup](docs/RENDER.md). `render.yaml` deploys one free Docker web service with React and Express on the same origin; the separate Neon PostgreSQL database persists data across redeployments. The VPS deployment remains supported. Public cloud deployment requires provider accounts and configuration of secrets; never commit them.

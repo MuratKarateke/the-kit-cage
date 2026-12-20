@@ -1,0 +1,21 @@
+# A single free service serves both React and Express; Neon provides PostgreSQL.
+# No Render Postgres instance is provisioned (the free instance expires after 30 days).
+services:
+  - type: web
+    name: the-kit-cage
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: feat/kit-cage-complete
+    dockerfilePath: ./deployment/Dockerfile.render
+    dockerContext: .
+    healthCheckPath: /api/live
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: BOOTSTRAP_ADMIN_USERNAME
+        value: admin
+      - key: BOOTSTRAP_ADMIN_PASSWORD
+        sync: false
