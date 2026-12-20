@@ -1,0 +1,82 @@
+name: Kit Cage CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            frontend/package-lock.json
+      - name: Install and build
+        run: |
+          npm ci --prefix backend
+          npm ci --prefix frontend
+          npm run build --prefix backend
+          npm run build --prefix frontend
+          npm run lint --prefix frontend
+          node backend/tests/cloud_config_smoke.cjs
+      - name: Start disposable PostgreSQL
+        run: |
+          cp .env.example .env
+          docker compose up -d --wait
+          cp backend/.env.example backend/.env
+          sed -i "s/^SESSION_SECRET=$/SESSION_SECRET=$(node -e 'console.log(require("node:crypto").randomBytes(48).toString("hex"))')/" backend/.env
+          (cd backend && npm run migrate && npm run migrate)
+          docker compose exec -T database psql -X -U kitcage_user -d kitcage -v ON_ERROR_STOP=1 --single-transaction < database/seeds/001_demo_data.sql
+          docker compose exec -T database psql -X -U kitcage_user -d kitcage -v ON_ERROR_STOP=1 < database/tests/001_constraints_test.sql
+      - name: Start app and test API
+        run: |
+          (cd backend && npm start > /tmp/kitcage-api.log 2>&1) &
+          (cd frontend && npm run dev -- --host 127.0.0.1 > /tmp/kitcage-web.log 2>&1) &
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5173/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:5173/api/health
+          bash backend/tests/auth-smoke.sh
+          python3 backend/tests/workflow_smoke.py
+          docker compose exec -T database psql -X -U kitcage_user -d kitcage -v ON_ERROR_STOP=1 < database/tests/002_performance_fixture.sql
+          python3 backend/tests/performance_smoke.py
+      - name: Optional browser dependencies
+        run: |
+          python3 -m venv /tmp/kitcage-browser
+          /tmp/kitcage-browser/bin/pip install playwright
+          /tmp/kitcage-browser/bin/playwright install --with-deps chromium
+      - name: UI smoke
+        run: |
+          # Start services again if the preceding step's process group was cleaned up.
+          if ! curl -fsS http://localhost:5000/api/health; then (cd backend && npm start > /tmp/kitcage-api.log 2>&1) & fi
+          if ! curl -fsS http://localhost:5173/api/health; then (cd frontend && npm run dev -- --host 127.0.0.1 > /tmp/kitcage-web.log 2>&1) & fi
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5173/api/health; then break; fi
+            sleep 1
+          done
+          /tmp/kitcage-browser/bin/python backend/tests/browser_smoke.py
+      - name: Validate production configuration and build images
+        env:
+          DB_PASSWORD: ci-placeholder-only
+          SESSION_SECRET: ci-placeholder-only-not-a-production-secret
+          APP_ORIGIN: https://kitcage.example.com
+          TLS_DIR: /tmp/certificates
+        run: |
+          docker compose -f compose.production.yml config --quiet
+          docker compose -f compose.production.yml build
+          docker build -f deployment/Dockerfile.render -t kitcage-render:ci .
+      - name: Diagnostics
+        if: failure()
+        run: |
+          cat /tmp/kitcage-api.log /tmp/kitcage-web.log || true
+          docker compose logs database || true
+      - name: Cleanup disposable database
+        if: always()
+        run: docker compose down -v

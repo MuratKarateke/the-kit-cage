@@ -1,0 +1,68 @@
+services:
+  database:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kitcage
+      POSTGRES_USER: kitcage_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      TZ: Europe/Istanbul
+    volumes:
+      - production_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kitcage_user -d kitcage"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  migrate:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    image: kitcage-api:local
+    environment: &api_environment
+      NODE_ENV: production
+      DB_HOST: database
+      DB_PORT: 5432
+      DB_NAME: kitcage
+      DB_USER: kitcage_user
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:?Set SESSION_SECRET}
+      APP_ORIGIN: ${APP_ORIGIN:?Set APP_ORIGIN}
+    command: ["npm", "run", "migrate"]
+    depends_on:
+      database:
+        condition: service_healthy
+
+  api:
+    image: kitcage-api:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment: *api_environment
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ${TLS_DIR:?Set TLS_DIR}:/etc/kitcage/tls:ro
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  production_data:

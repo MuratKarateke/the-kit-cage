@@ -10,7 +10,7 @@ export const csrfProtection: RequestHandler = (
     return;
   }
 
-  const allowedOrigin = process.env.APP_ORIGIN;
+  const allowedOrigin = process.env.APP_ORIGIN || process.env.RENDER_EXTERNAL_URL;
 
   if (
     !allowedOrigin ||

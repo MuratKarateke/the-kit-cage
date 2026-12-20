@@ -19,4 +19,8 @@ router.get("/currently-out", async (_req, res, next) => {
   }
 });
 
+router.get("/monthly",async(_req,res)=>{
+  const categories=(await pool.query("SELECT category_id,category,total_loans::integer FROM v_monthly_loans ORDER BY category")).rows;
+  res.json({categories,total:categories.reduce((sum,row)=>sum+row.total_loans,0)});
+});
 export default router;

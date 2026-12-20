@@ -11,6 +11,11 @@ const loanQuery = `
   SELECT
     l.id,
     l.member_id,
+    l.item_id,
+    l.reservation_id,
+    l.keeper_out_id,
+    l.keeper_in_id,
+    l.checkout_note,
     i.code,
     i.name AS item_name,
     u.full_name AS borrower,
@@ -55,7 +60,7 @@ router.get(
   async (_req, res, next) => {
     try {
       const result = await pool.query(
-        "SELECT * FROM v_overdue_loans ORDER BY due_at"
+        "SELECT *, EXTRACT(EPOCH FROM late_by)::integer AS late_by_seconds FROM v_overdue_loans ORDER BY due_at"
       );
 
       res.json({ loans: result.rows });

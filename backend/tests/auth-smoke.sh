@@ -2,7 +2,8 @@
 
 set -euo pipefail
 
-BASE="http://localhost:5173/api"
+ORIGIN="${KITCAGE_ORIGIN:-http://localhost:5173}"
+BASE="$ORIGIN/api"
 
 TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$TMP_DIR"' EXIT
@@ -10,7 +11,7 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 BODY="$TMP_DIR/response.json"
 
 HEADERS=(
-  -H "Origin: http://localhost:5173"
+  -H "Origin: $ORIGIN"
   -H "X-Kit-Cage-Request: 1"
   -H "Content-Type: application/json"
 )

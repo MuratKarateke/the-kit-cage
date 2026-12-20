@@ -1,16 +1,14 @@
 import dotenv from "dotenv";
-import { Pool } from "pg";
+import { Pool, type PoolConfig } from "pg";
 
 dotenv.config();
 
+const { databaseOptions }: { databaseOptions: () => PoolConfig } = require("../../scripts/db-config.cjs");
+
 export const pool = new Pool({
-  host: process.env.DB_HOST,
-  port: Number(process.env.DB_PORT || 5433),
-  database: process.env.DB_NAME,
-  user: process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  max: 10,
-  connectionTimeoutMillis: 3000,
+  ...databaseOptions(),
+  max: process.env.DATABASE_URL ? 5 : 10,
+  idleTimeoutMillis: 20000,
 });
 
 pool.on("error", (error) => {
