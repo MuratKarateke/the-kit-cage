@@ -1,0 +1,34 @@
+import {useState} from "react";
+import type {FormEvent} from "react";
+import {Link} from "react-router-dom";
+import {api} from "../services/api";
+import type {User} from "../types/auth";
+import type {Equipment,RecordName,History} from "../types/domain";
+import {Alert,Heading,Panel,Table,Status,Label,Loading} from "../components/ui";
+import {field,primary,secondary,formatDate,useResource,useAction} from "../components/helpers";
+type Form={code:string;name:string;description:string;category_id:number;home_location_id:number};
+const empty:Form={code:"",name:"",description:"",category_id:0,home_location_id:0};
+function Details({item,user,onClose}:{item:Equipment;user:User;onClose:()=>void}){
+ const history=useResource<History[]>(`/items/${item.id}/history`,"history");
+ return <Panel title={item.code+" — "+item.name}><div className="flex flex-wrap items-center justify-between gap-3 mb-4"><Status value={item.retired?"retired":item.current_status}/><button className={secondary} onClick={onClose}>Close details</button></div><p className="mb-4 text-slate-600">{item.description||"No description."}</p><div className="grid sm:grid-cols-2 gap-2 text-sm mb-5"><p>Category: {item.category}</p><p>Location: {item.home_location}</p><p>Due: {formatDate(item.due_at)}</p>{user.role!=="member"&&<p>Current holder: {item.current_holder||"—"}</p>}{item.maintenance&&<p className="text-amber-800">Awaiting damage clearance</p>}</div><h3 className="font-bold mb-3">Loan history</h3><Loading {...history}/><Table headers={["Borrower","Out","Returned","Condition","Note"]} empty={!history.data?.length}>{history.data?.map(l=><tr key={l.id}><td>{l.borrower}</td><td>{formatDate(l.out_at)}</td><td>{formatDate(l.returned_at)}</td><td>{l.return_condition??"—"}</td><td>{l.return_note??"—"}</td></tr>)}</Table></Panel>
+}
+export default function EquipmentPage({user}:{user:User}){
+ const items=useResource<Equipment[]>("/items","items"),categories=useResource<RecordName[]>("/categories","records"),locations=useResource<RecordName[]>("/locations","records");
+ const [filter,setFilter]=useState(""),[category,setCategory]=useState(""),[status,setStatus]=useState(""),[editing,setEditing]=useState<number|null>(null),[form,setForm]=useState<Form>(empty),[open,setOpen]=useState(false),[detail,setDetail]=useState<number|null>(null);
+ const action=useAction(items.refresh),isAdmin=user.role==="admin";
+ const list=items.data??[];
+ const selected=list.find(i=>i.id===detail);
+ const visible=list.filter(i=>(i.code+" "+i.name).toLowerCase().includes(filter.toLowerCase())&&(!category||i.category===category)&&(!status||(i.retired?"retired":i.current_status)===status));
+ function begin(item?:Equipment){setEditing(item?.id??null);setForm(item?{code:item.code,name:item.name,description:item.description??"",category_id:item.category_id,home_location_id:item.home_location_id}:{...empty});setOpen(true);window.scrollTo({top:0,behavior:"smooth"})}
+ async function save(e:FormEvent){e.preventDefault();const ok=await action.run(()=>editing===null?api.post("/items",form):api.patch("/items/"+editing,form));if(ok)setOpen(false)}
+ return <><Heading title="Equipment" description="Inventory, home locations and current loan status." actions={isAdmin&&<button className={primary} onClick={()=>begin()}>+ Add equipment</button>}/><Alert {...action}/><Loading {...items}/>
+ {open&&isAdmin&&<Panel title={editing===null?"Add equipment":"Edit equipment"}><Loading {...categories}/><Loading {...locations}/><form className="grid sm:grid-cols-2 gap-4" onSubmit={save}>
+ <Label name="Equipment code"><input className={field} required maxLength={50} value={form.code} onChange={e=>setForm({...form,code:e.target.value})}/></Label>
+ <Label name="Name"><input className={field} required maxLength={150} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></Label>
+ <Label name="Category"><select className={field} required value={form.category_id||""} onChange={e=>setForm({...form,category_id:Number(e.target.value)})}><option value="">Select category</option>{categories.data?.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Label>
+ <Label name="Home location"><select className={field} required value={form.home_location_id||""} onChange={e=>setForm({...form,home_location_id:Number(e.target.value)})}><option value="">Select location</option>{locations.data?.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></Label>
+ <div className="sm:col-span-2"><Label name="Description"><textarea className={field} maxLength={2000} value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Label></div><div className="flex gap-2 sm:col-span-2"><button className={primary} disabled={action.busy}>Save equipment</button><button className={secondary} type="button" disabled={action.busy} onClick={()=>setOpen(false)}>Cancel</button></div></form></Panel>}
+ <Panel><div className="grid gap-3 sm:grid-cols-3 mb-4"><input aria-label="Search equipment" className={field} placeholder="Search code or name" value={filter} onChange={e=>setFilter(e.target.value)}/><select aria-label="Category filter" className={field} value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{categories.data?.map(c=><option key={c.id}>{c.name}</option>)}</select><select aria-label="Status filter" className={field} value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option value="in_cage">In cage</option><option value="checked_out">Checked out</option><option value="overdue">Overdue</option>{user.role!=="member"&&<option value="retired">Retired</option>}</select></div>
+ <Table headers={["Equipment","Category","Location","Status",...(user.role!=="member"?["Holder"]:[]),"Actions"]} empty={!visible.length}>{visible.map(i=><tr key={i.id}><td><b>{i.name}</b><p className="text-slate-500 text-xs">{i.code}</p></td><td>{i.category}</td><td>{i.home_location}</td><td><Status value={i.retired?"retired":i.current_status}/>{i.maintenance&&<div className="mt-1"><Status value="maintenance"/></div>}</td>{user.role!=="member"&&<td>{i.current_holder??"—"}</td>}<td><div className="flex flex-wrap gap-2"><button className={secondary} onClick={()=>setDetail(i.id)}>Details</button>{user.role==="member"&&!i.retired&&<Link className={primary} to={"/reservations?item="+i.id}>Reserve</Link>}{isAdmin&&<><button className={secondary} onClick={()=>begin(i)}>Edit</button>{!i.retired&&<button disabled={action.busy} className={secondary+" text-red-700"} onClick={()=>{if(confirm("Retire "+i.code+"?"))void action.run(()=>api.patch("/items/"+i.id+"/retire"),"Equipment retired.")}}>Retire</button>}</>}</div></td></tr>)}</Table><p className="text-xs text-slate-500 mt-4">{visible.length} of {list.length} items</p></Panel>
+ {selected&&<Details key={selected.id} item={selected} user={user} onClose={()=>setDetail(null)}/>}</>
+}

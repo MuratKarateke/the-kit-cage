@@ -9,6 +9,13 @@ import axios from "axios";
 
 import Login from "./pages/auth/Login";
 import Dashboard from "./pages/Dashboard";
+import AppLayout from "./layouts/AppLayout";
+import Equipment from "./pages/Equipment";
+import Catalog from "./pages/Catalog";
+import Reservations, {Waitlist} from "./pages/Reservations";
+import Loans, {FollowUps} from "./pages/Loans";
+import Reports from "./pages/Reports";
+import Users from "./pages/Users";
 
 import { api } from "./services/api";
 import type { User } from "./types/auth";
@@ -83,19 +90,22 @@ function App() {
           }
         />
 
-        <Route
-          path="/dashboard"
-          element={
-            user
-              ? (
-                <Dashboard
-                  user={user}
-                  onLogout={() => setUser(null)}
-                />
-              )
-              : <Navigate to="/login" replace />
-          }
-        />
+        <Route element={user ? <AppLayout user={user} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}>
+          {user && <>
+            <Route path="/dashboard" element={<Dashboard user={user} />} />
+            <Route path="/equipment" element={<Equipment user={user} />} />
+            <Route path="/reservations" element={<Reservations user={user} />} />
+            <Route path="/waitlist" element={<Waitlist user={user} />} />
+            <Route path="/loans" element={<Loans user={user} />} />
+            {user.role !== "member" && <Route path="/follow-ups" element={<FollowUps user={user} />} />}
+            {user.role === "admin" && <>
+              <Route path="/categories" element={<Catalog key="categories" resource="categories" />} />
+              <Route path="/locations" element={<Catalog key="locations" resource="locations" />} />
+              <Route path="/users" element={<Users user={user} />} />
+              <Route path="/reports" element={<Reports />} />
+            </>}
+          </>}
+        </Route>
 
         <Route
           path="*"
